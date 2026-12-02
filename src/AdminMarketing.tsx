@@ -40,7 +40,21 @@ type Banner = {
   promotion_id: string | null
   target_audience: 'all' | 'personal' | 'company'
 }
-type Notice = { id: string; title: string; message: string; target_audience: 'all' | 'personal' | 'company'; active: boolean; created_at: string }
+
+type Audience = 'all' | 'personal' | 'company' | 'specific'
+type ChannelKey = 'in_app' | 'whatsapp' | 'email'
+type Notice = {
+  id: string
+  title: string
+  message: string
+  target_audience: string
+  active: boolean
+  created_at: string
+  channels: string[] | null
+  target_names: string[] | null
+}
+type Recipient = { id: string; name: string; email: string | null; phone: string | null; account_type: string }
+type Delivery = { title: string; message: string; channels: ChannelKey[]; contacts: Recipient[] }
 type ServiceOption = { id: string; title: string; category: string; price: number | null }
 
 const EMPTY_BANNER_FORM = {
@@ -59,8 +73,27 @@ const EMPTY_BANNER_FORM = {
   discount_label: '',
   target_audience: 'all' as 'all' | 'personal' | 'company',
 }
-const EMPTY_NOTICE_FORM = { title: '', message: '', target_audience: 'all' as 'all' | 'personal' | 'company' }
+const EMPTY_NOTICE_FORM = {
+  title: '',
+  message: '',
+  target_audience: 'all' as Audience,
+  channels: ['in_app'] as ChannelKey[],
+}
 const PAGE_SIZE = 5
+const EMAIL_BATCH = 40
+
+const ALL_CHANNELS: ChannelKey[] = ['in_app', 'whatsapp', 'email']
+const CHANNEL_OPTIONS: { value: ChannelKey; label: string; icon: string }[] = [
+  { value: 'in_app', label: 'In-app', icon: 'bell' },
+  { value: 'whatsapp', label: 'WhatsApp', icon: 'message' },
+  { value: 'email', label: 'Email', icon: 'mail' },
+]
+const AUDIENCE_OPTIONS: { value: Audience; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'personal', label: 'Personal' },
+  { value: 'company', label: 'Company' },
+  { value: 'specific', label: 'Specific' },
+]
 
 const BANNER_TYPE_OPTIONS: { value: BannerType; label: string }[] = [
   { value: 'announcement', label: 'Announcement' },
@@ -80,6 +113,47 @@ const CATEGORY_OPTIONS: { value: string; label: string }[] = [
 
 function categoryLabel(value: string | null) {
   return CATEGORY_OPTIONS.find((c) => c.value === value)?.label || value || ''
+}
+
+// Turns a Nigerian phone number into the international digits wa.me expects.
+function normalizePhone(raw: string | null): string | null {
+  if (!raw) return null
+  let d = raw.replace(/\D/g, '')
+  if (!d) return null
+  if (d.startsWith('00')) d = d.slice(2)
+  if (d.startsWith('234')) return d
+  if (d.startsWith('0') && d.length === 11) return '234' + d.slice(1)
+  if (d.length === 10) return '234' + d
+  return d
+}
+
+function whatsappHref(phone: string | null, title: string, message: string): string | null {
+  const num = normalizePhone(phone)
+  if (!num) return null
+  return `https://wa.me/${num}?text=${encodeURIComponent(`${title}\n\n${message}`)}`
+}
+
+function mailtoHref(batch: Recipient[], title: string, message: string): string {
+  const subject = encodeURIComponent(title)
+  const body = encodeURIComponent(message)
+  if (batch.length === 1) return `mailto:${batch[0].email}?subject=${subject}&body=${body}`
+  const bcc = batch.map((r) => r.email).join(',')
+  return `mailto:?bcc=${encodeURIComponent(bcc).replace(/%2C/g, ',').replace(/%40/g, '@')}&subject=${subject}&body=${body}`
+}
+
+function channelLabel(value: string) {
+  return CHANNEL_OPTIONS.find((c) => c.value === value)?.label || value
+}
+
+function audienceLabel(n: Notice) {
+  if (n.target_audience === 'specific') {
+    const names = n.target_names || []
+    if (names.length === 0) return 'Selected recipients'
+    return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2} more`
+  }
+  if (n.target_audience === 'personal') return 'Personal users only'
+  if (n.target_audience === 'company') return 'Companies only'
+  return 'All users'
 }
 
 function StatCard({ label, sub, value, icon, color, bg }: { label: string; sub: string; value: number; icon: string; color: string; bg: string }) {
@@ -604,27 +678,119 @@ function NotificationsTab() {
   const [form, setForm] = useState(EMPTY_NOTICE_FORM)
   const [saving, setSaving] = useState(false)
 
+  const [recipientQuery, setRecipientQuery] = useState('')
+  const [recipientResults, setRecipientResults] = useState<Recipient[]>([])
+  const [recipientSearching, setRecipientSearching] = useState(false)
+  const [selected, setSelected] = useState<Recipient[]>([])
+
+  const [delivery, setDelivery] = useState<Delivery | null>(null)
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
+
   useEffect(() => { fetchNotices() }, [])
+
+  useEffect(() => {
+    if (form.target_audience !== 'specific' || recipientQuery.trim().length < 2) { setRecipientResults([]); return }
+    const handle = setTimeout(() => { searchRecipients(recipientQuery.trim()) }, 350)
+    return () => clearTimeout(handle)
+  }, [recipientQuery, form.target_audience])
 
   async function fetchNotices() {
     setLoading(true)
     setError('')
     const { data, error } = await supabase.from('admin_notifications').select('*').order('created_at', { ascending: false })
     if (error) setError(error.message)
-    else setNotices(data || [])
+    else setNotices((data || []) as Notice[])
     setLoading(false)
+  }
+
+  async function searchRecipients(q: string) {
+    setRecipientSearching(true)
+    const { data, error } = await supabase.rpc('search_notification_recipients', { p_query: q })
+    setRecipientSearching(false)
+    if (error) { setError(error.message); return }
+    setRecipientResults((data || []) as Recipient[])
+  }
+
+  function addRecipient(r: Recipient) {
+    if (!selected.some((s) => s.id === r.id)) setSelected([...selected, r])
+    setRecipientQuery('')
+    setRecipientResults([])
+  }
+
+  function removeRecipient(id: string) {
+    setSelected(selected.filter((s) => s.id !== id))
+  }
+
+  function toggleChannel(c: ChannelKey) {
+    const has = form.channels.includes(c)
+    setForm({ ...form, channels: has ? form.channels.filter((x) => x !== c) : [...form.channels, c] })
+  }
+
+  function toggleAllChannels() {
+    const all = ALL_CHANNELS.every((c) => form.channels.includes(c))
+    setForm({ ...form, channels: all ? ['in_app'] : [...ALL_CHANNELS] })
+  }
+
+  function openNew() {
+    setForm(EMPTY_NOTICE_FORM)
+    setSelected([])
+    setRecipientQuery('')
+    setRecipientResults([])
+    setError('')
+    setShowForm(true)
   }
 
   async function send() {
     if (!form.title.trim() || !form.message.trim()) { setError('Title da message dole ne.'); return }
+    if (form.channels.length === 0) { setError('Zabi hanyar aikawa akalla daya.'); return }
+    const specific = form.target_audience === 'specific'
+    if (specific && selected.length === 0) { setError('Zabi akalla mutum daya ko kamfani daya.'); return }
+
     setSaving(true); setError('')
+    const wantsInApp = form.channels.includes('in_app')
+    const wantsManual = form.channels.includes('whatsapp') || form.channels.includes('email')
+    const title = form.title.trim()
+    const message = form.message.trim()
+    const ids = specific ? selected.map((r) => r.id) : null
+
     const { data: userData } = await supabase.auth.getUser()
+    // The row is always saved as a record. Only rows that include in_app are active,
+    // which is what triggers the bell notification and phone push on the database side.
     const { error } = await supabase.from('admin_notifications').insert({
-      title: form.title.trim(), message: form.message.trim(), target_audience: form.target_audience, active: true, created_by: userData?.user?.id,
+      title,
+      message,
+      target_audience: form.target_audience,
+      channels: form.channels,
+      target_user_ids: ids,
+      target_names: specific ? selected.map((r) => r.name) : null,
+      active: wantsInApp,
+      created_by: userData?.user?.id,
     })
+    if (error) { setSaving(false); setError(error.message); return }
+
+    let nextDelivery: Delivery | null = null
+    if (wantsManual) {
+      const { data: contacts, error: cErr } = await supabase.rpc('get_notification_contacts', {
+        p_audience: form.target_audience,
+        p_ids: ids,
+      })
+      if (cErr) {
+        setSaving(false)
+        setShowForm(false)
+        fetchNotices()
+        setError('An adana notification, amma ba a samu lambobin sadarwa ba: ' + cErr.message)
+        return
+      }
+      nextDelivery = { title, message, channels: form.channels, contacts: (contacts || []) as Recipient[] }
+    }
+
     setSaving(false)
-    if (error) { setError(error.message); return }
-    setForm(EMPTY_NOTICE_FORM); setShowForm(false); fetchNotices()
+    setForm(EMPTY_NOTICE_FORM)
+    setSelected([])
+    setShowForm(false)
+    setOpened({})
+    setDelivery(nextDelivery)
+    fetchNotices()
   }
 
   async function toggleActive(n: Notice) {
@@ -638,23 +804,44 @@ function NotificationsTab() {
     if (error) setError(error.message); else fetchNotices()
   }
 
+  const emailContacts = delivery ? delivery.contacts.filter((c) => !!c.email) : []
+  const emailBatches: Recipient[][] = []
+  for (let i = 0; i < emailContacts.length; i += EMAIL_BATCH) emailBatches.push(emailContacts.slice(i, i + EMAIL_BATCH))
+  const noEmailCount = delivery ? delivery.contacts.length - emailContacts.length : 0
+
+  const chipStyle = (on: boolean) => ({
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '5px',
+    padding: '8px 4px',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    border: `1px solid ${on ? COLORS.primary : COLORS.border}`,
+    background: on ? COLORS.blueBg : 'transparent',
+    fontSize: '12px',
+    fontWeight: 700,
+    color: on ? COLORS.primary : COLORS.textMuted,
+  })
+
   return (
     <div>
       <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: '10px', marginBottom: '20px' }}>
         <StatCard label="Total Notifications" sub="Sent to users" value={notices.length} icon="bell" color={COLORS.blue} bg={COLORS.blueBg} />
         <StatCard label="Visible" sub="Currently shown" value={notices.filter((n) => n.active).length} icon="check" color={COLORS.green} bg={COLORS.greenBg} />
-        <StatCard label="Hidden" sub="Not visible to users" value={notices.filter((n) => !n.active).length} icon="eyeOff" color={COLORS.orange} bg={COLORS.orangeBg} />
+        <StatCard label="Hidden" sub="Not visible to users" value={notices.filter((n) => !n.active && (n.channels || ['in_app']).includes('in_app')).length} icon="eyeOff" color={COLORS.orange} bg={COLORS.orangeBg} />
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-        <p style={{ fontSize: '11.5px', fontWeight: 700, color: COLORS.textMuted, letterSpacing: '0.4px' }}>IN-APP NOTIFICATIONS</p>
-        <div onClick={() => { setForm(EMPTY_NOTICE_FORM); setShowForm(true) }} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '9px', background: COLORS.primary, cursor: 'pointer' }}>
+        <p style={{ fontSize: '11.5px', fontWeight: 700, color: COLORS.textMuted, letterSpacing: '0.4px' }}>NOTIFICATIONS</p>
+        <div onClick={openNew} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '9px', background: COLORS.primary, cursor: 'pointer' }}>
           <Icon name="plus" size={14} color="#fff" />
           <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#fff' }}>Send</span>
         </div>
       </div>
 
-      {error && <div style={{ background: COLORS.redBg, border: '1px solid #FECACA', borderRadius: '10px', padding: '10px', marginBottom: '12px' }}><p style={{ fontSize: '12px', color: COLORS.red }}>{error}</p></div>}
+      {error && !showForm && <div style={{ background: COLORS.redBg, border: '1px solid #FECACA', borderRadius: '10px', padding: '10px', marginBottom: '12px' }}><p style={{ fontSize: '12px', color: COLORS.red }}>{error}</p></div>}
 
       {loading ? (
         <p style={{ fontSize: '13px', color: COLORS.textMuted }}>Loading...</p>
@@ -667,53 +854,191 @@ function NotificationsTab() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '10px' }}>
-          {notices.map((n) => (
-            <div key={n.id} style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: '14px', padding: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <p style={{ fontSize: '14px', fontWeight: 800, color: COLORS.text }}>{n.title}</p>
-                <span style={{ fontSize: '10.5px', fontWeight: 700, color: n.active ? COLORS.green : COLORS.textMuted, background: n.active ? COLORS.greenBg : COLORS.bg, padding: '3px 8px', borderRadius: '6px' }}>
-                  {n.active ? 'VISIBLE' : 'HIDDEN'}
-                </span>
+          {notices.map((n) => {
+            const chans = n.channels && n.channels.length > 0 ? n.channels : ['in_app']
+            const inApp = chans.includes('in_app')
+            return (
+              <div key={n.id} style={{ background: COLORS.card, border: `1px solid ${COLORS.border}`, borderRadius: '14px', padding: '14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <p style={{ fontSize: '14px', fontWeight: 800, color: COLORS.text }}>{n.title}</p>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, color: inApp ? (n.active ? COLORS.green : COLORS.textMuted) : COLORS.textMuted, background: inApp ? (n.active ? COLORS.greenBg : COLORS.bg) : COLORS.bg, padding: '3px 8px', borderRadius: '6px', flexShrink: 0 }}>
+                    {inApp ? (n.active ? 'VISIBLE' : 'HIDDEN') : 'LOGGED'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginTop: '6px' }}>
+                  {chans.map((c) => (
+                    <span key={c} style={{ fontSize: '10px', fontWeight: 700, color: COLORS.blue, background: COLORS.blueBg, padding: '3px 8px', borderRadius: '6px' }}>{channelLabel(c)}</span>
+                  ))}
+                </div>
+                <p style={{ fontSize: '12.5px', color: COLORS.textMuted, marginTop: '6px', lineHeight: 1.4 }}>{n.message}</p>
+                <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '6px' }}>
+                  {audienceLabel(n)} · {new Date(n.created_at).toLocaleString()}
+                </p>
+                <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                  {inApp && (
+                    <div onClick={() => toggleActive(n)} style={{ flex: 1, textAlign: 'center' as const, padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.border}`, fontSize: '12px', fontWeight: 600, color: COLORS.text, cursor: 'pointer' }}>{n.active ? 'Hide' : 'Unhide'}</div>
+                  )}
+                  <div onClick={() => remove(n)} style={{ flex: 1, textAlign: 'center' as const, padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.red}`, fontSize: '12px', fontWeight: 600, color: COLORS.red, cursor: 'pointer' }}>Delete</div>
+                </div>
               </div>
-              <p style={{ fontSize: '12.5px', color: COLORS.textMuted, marginTop: '6px', lineHeight: 1.4 }}>{n.message}</p>
-              <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '6px' }}>
-                {n.target_audience === 'all' ? 'All users' : n.target_audience === 'personal' ? 'Personal users only' : 'Companies only'} · {new Date(n.created_at).toLocaleString()}
-              </p>
-              <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                <div onClick={() => toggleActive(n)} style={{ flex: 1, textAlign: 'center' as const, padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.border}`, fontSize: '12px', fontWeight: 600, color: COLORS.text, cursor: 'pointer' }}>{n.active ? 'Hide' : 'Unhide'}</div>
-                <div onClick={() => remove(n)} style={{ flex: 1, textAlign: 'center' as const, padding: '8px', borderRadius: '8px', border: `1px solid ${COLORS.red}`, fontSize: '12px', fontWeight: 600, color: COLORS.red, cursor: 'pointer' }}>Delete</div>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
       {showForm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 40 }} onClick={() => !saving && setShowForm(false)}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: COLORS.card, borderTopLeftRadius: '18px', borderTopRightRadius: '18px', padding: '20px', width: '100%', maxWidth: '480px' }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: COLORS.card, borderTopLeftRadius: '18px', borderTopRightRadius: '18px', padding: '20px', width: '100%', maxWidth: '480px', maxHeight: '92vh', overflowY: 'auto' as const }}>
             <p style={{ fontSize: '15px', fontWeight: 800, color: COLORS.text, marginBottom: '12px' }}>Send Notification</p>
             <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Title" style={{ width: '100%', padding: '10px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, fontSize: '13px', marginBottom: '10px', color: COLORS.text }} />
-            <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Message" style={{ width: '100%', padding: '10px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, fontSize: '13px', minHeight: '64px', marginBottom: '10px', color: COLORS.text }} />
-            <label style={{ fontSize: '11.5px', color: COLORS.textMuted, marginBottom: '6px', display: 'block' }}>Audience</label>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '4px' }}>
-              {(['all', 'personal', 'company'] as const).map((aud) => (
-                <div key={aud} onClick={() => setForm({ ...form, target_audience: aud })}
-                  style={{
-                    flex: 1, textAlign: 'center' as const, padding: '8px', borderRadius: '8px', cursor: 'pointer',
-                    border: `1px solid ${form.target_audience === aud ? COLORS.primary : COLORS.border}`,
-                    background: form.target_audience === aud ? COLORS.blueBg : 'transparent',
-                    fontSize: '12px', fontWeight: 700,
-                    color: form.target_audience === aud ? COLORS.primary : COLORS.textMuted,
-                  }}>
-                  {aud === 'all' ? 'All' : aud === 'personal' ? 'Personal' : 'Company'}
+            <textarea value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} placeholder="Message" style={{ width: '100%', padding: '10px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, fontSize: '13px', minHeight: '64px', marginBottom: '14px', color: COLORS.text }} />
+
+            <label style={{ fontSize: '11.5px', color: COLORS.textMuted, marginBottom: '6px', display: 'block', fontWeight: 700 }}>Send to</label>
+            <div style={{ display: 'flex', gap: '7px', marginBottom: '12px' }}>
+              {AUDIENCE_OPTIONS.map((aud) => (
+                <div key={aud.value} onClick={() => setForm({ ...form, target_audience: aud.value })} style={{ ...chipStyle(form.target_audience === aud.value), textAlign: 'center' as const }}>
+                  {aud.label}
                 </div>
               ))}
             </div>
+
+            {form.target_audience === 'specific' && (
+              <div style={{ marginBottom: '14px' }}>
+                {selected.length > 0 && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '8px' }}>
+                    {selected.map((r) => (
+                      <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 8px 6px 10px', borderRadius: '20px', border: `1px solid ${COLORS.primary}`, background: COLORS.blueBg }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: COLORS.text }}>{r.name}</span>
+                        <span onClick={() => removeRecipient(r.id)} style={{ display: 'flex', cursor: 'pointer' }}>
+                          <Icon name="close" size={13} color={COLORS.textMuted} />
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div style={{ position: 'relative' as const }}>
+                  <input value={recipientQuery} onChange={(e) => setRecipientQuery(e.target.value)} placeholder="Search name, company, email or phone..." style={{ width: '100%', padding: '10px 10px 10px 34px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, fontSize: '13px', color: COLORS.text }} />
+                  <span style={{ position: 'absolute' as const, left: '11px', top: '11px', display: 'flex' }}>
+                    <Icon name="search" size={15} color={COLORS.textMuted} />
+                  </span>
+                </div>
+                {recipientSearching && <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '4px' }}>Searching...</p>}
+                {!recipientSearching && recipientQuery.trim().length >= 2 && recipientResults.length === 0 && (
+                  <p style={{ fontSize: '11.5px', color: COLORS.textMuted, marginTop: '6px' }}>No one found.</p>
+                )}
+                {recipientResults.length > 0 && (
+                  <div style={{ border: `1px solid ${COLORS.border}`, borderRadius: '10px', marginTop: '6px', overflow: 'hidden', background: COLORS.card }}>
+                    {recipientResults.filter((r) => !selected.some((s) => s.id === r.id)).map((r) => (
+                      <div key={r.id} onClick={() => addRecipient(r)} style={{ padding: '10px', borderBottom: `1px solid ${COLORS.border}`, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: '30px', height: '30px', borderRadius: '50%', background: r.account_type === 'company' ? COLORS.purpleBg : COLORS.blueBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Icon name={r.account_type === 'company' ? 'building' : 'user'} size={14} color={r.account_type === 'company' ? COLORS.purple : COLORS.blue} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ fontSize: '12.5px', fontWeight: 700, color: COLORS.text }}>{r.name}</p>
+                          <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>
+                            {r.account_type === 'company' ? 'Company' : 'Personal'}{r.email ? ` · ${r.email}` : ''}{r.phone ? ` · ${r.phone}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <label style={{ fontSize: '11.5px', color: COLORS.textMuted, marginBottom: '6px', display: 'block', fontWeight: 700 }}>Send via</label>
+            <div style={{ display: 'flex', gap: '7px', marginBottom: '6px' }}>
+              {CHANNEL_OPTIONS.map((c) => (
+                <div key={c.value} onClick={() => toggleChannel(c.value)} style={chipStyle(form.channels.includes(c.value))}>
+                  <Icon name={c.icon} size={13} color={form.channels.includes(c.value) ? COLORS.primary : COLORS.textMuted} />
+                  {c.label}
+                </div>
+              ))}
+              <div onClick={toggleAllChannels} style={chipStyle(ALL_CHANNELS.every((c) => form.channels.includes(c)))}>All</div>
+            </div>
+            <p style={{ fontSize: '11px', color: COLORS.textMuted, lineHeight: 1.5, marginBottom: '4px' }}>
+              In-app arrives automatically (notification bell and phone push). WhatsApp and Email open on your phone after you tap Send, and you press send in those apps.
+            </p>
+
             {error && <p style={{ color: COLORS.red, fontSize: '12px', marginTop: '8px' }}>{error}</p>}
             <div style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
               <div onClick={() => !saving && send()} style={{ flex: 1, textAlign: 'center' as const, padding: '11px', borderRadius: '10px', background: COLORS.primary, color: '#fff', fontWeight: 700, fontSize: '13.5px', cursor: 'pointer' }}>{saving ? '...' : 'Send'}</div>
               <div onClick={() => !saving && setShowForm(false)} style={{ flex: 1, textAlign: 'center' as const, padding: '11px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, color: COLORS.textMuted, fontSize: '13.5px', cursor: 'pointer' }}>Cancel</div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {delivery && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 50 }} onClick={() => setDelivery(null)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: COLORS.card, borderTopLeftRadius: '18px', borderTopRightRadius: '18px', padding: '20px', width: '100%', maxWidth: '480px', maxHeight: '92vh', overflowY: 'auto' as const }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <p style={{ fontSize: '15px', fontWeight: 800, color: COLORS.text }}>Finish sending</p>
+              <span onClick={() => setDelivery(null)} style={{ display: 'flex', cursor: 'pointer' }}>
+                <Icon name="close" size={18} color={COLORS.textMuted} />
+              </span>
+            </div>
+            <p style={{ fontSize: '12px', color: COLORS.textMuted, lineHeight: 1.5, marginBottom: '14px' }}>
+              {delivery.channels.includes('in_app') ? 'The in-app notification has been sent. ' : ''}
+              Tap below to open WhatsApp or your email app with the message ready, then press send there.
+            </p>
+
+            {delivery.contacts.length === 0 && (
+              <p style={{ fontSize: '12.5px', color: COLORS.textMuted }}>No recipients found.</p>
+            )}
+
+            {delivery.channels.includes('email') && delivery.contacts.length > 0 && (
+              <div style={{ marginBottom: '18px' }}>
+                <p style={{ fontSize: '11.5px', fontWeight: 700, color: COLORS.textMuted, letterSpacing: '0.4px', marginBottom: '8px' }}>EMAIL ({emailContacts.length})</p>
+                {emailBatches.length === 0 ? (
+                  <p style={{ fontSize: '12px', color: COLORS.textMuted }}>No email addresses on file for these recipients.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '8px' }}>
+                    {emailBatches.map((batch, i) => (
+                      <a key={i} href={mailtoHref(batch, delivery.title, delivery.message)}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '11px', borderRadius: '10px', background: COLORS.primary, color: '#fff', fontWeight: 700, fontSize: '13px', textDecoration: 'none' }}>
+                        <Icon name="mail" size={15} color="#fff" />
+                        {emailBatches.length === 1 ? `Open email app (${batch.length})` : `Email batch ${i + 1} of ${emailBatches.length} (${batch.length})`}
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {noEmailCount > 0 && (
+                  <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '6px' }}>{noEmailCount} recipient(s) have no email on file.</p>
+                )}
+              </div>
+            )}
+
+            {delivery.channels.includes('whatsapp') && delivery.contacts.length > 0 && (
+              <div style={{ marginBottom: '8px' }}>
+                <p style={{ fontSize: '11.5px', fontWeight: 700, color: COLORS.textMuted, letterSpacing: '0.4px', marginBottom: '8px' }}>WHATSAPP ({delivery.contacts.length})</p>
+                <div style={{ border: `1px solid ${COLORS.border}`, borderRadius: '12px', overflow: 'hidden' }}>
+                  {delivery.contacts.map((r, idx) => {
+                    const href = whatsappHref(r.phone, delivery.title, delivery.message)
+                    const done = !!opened[r.id]
+                    return (
+                      <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 12px', borderBottom: idx === delivery.contacts.length - 1 ? 'none' : `1px solid ${COLORS.border}` }}>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ fontSize: '12.5px', fontWeight: 700, color: COLORS.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>{r.name}</p>
+                          <p style={{ fontSize: '11px', color: COLORS.textMuted, marginTop: '2px' }}>{r.account_type === 'company' ? 'Company' : 'Personal'}{r.phone ? ` · ${r.phone}` : ''}</p>
+                        </div>
+                        {href ? (
+                          <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => setOpened({ ...opened, [r.id]: true })}
+                            style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: `1px solid ${done ? COLORS.green : COLORS.primary}`, background: done ? COLORS.greenBg : COLORS.blueBg, color: done ? COLORS.green : COLORS.primary, fontSize: '11.5px', fontWeight: 700, textDecoration: 'none' }}>
+                            <Icon name={done ? 'check' : 'message'} size={13} color={done ? COLORS.green : COLORS.primary} />
+                            {done ? 'Opened' : 'WhatsApp'}
+                          </a>
+                        ) : (
+                          <span style={{ flexShrink: 0, fontSize: '11px', color: COLORS.textMuted }}>No number</span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div onClick={() => setDelivery(null)} style={{ textAlign: 'center' as const, padding: '11px', borderRadius: '10px', border: `1px solid ${COLORS.border}`, color: COLORS.textMuted, fontSize: '13.5px', cursor: 'pointer', marginTop: '14px' }}>Done</div>
           </div>
         </div>
       )}
