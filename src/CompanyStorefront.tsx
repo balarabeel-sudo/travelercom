@@ -27,14 +27,19 @@ const CATEGORY_ROUTE: Record<string, (id: string) => string> = {
   vehicle_rental: (id) => `/vehicle-rentals/${id}`,
 }
 
+// Columns anyone (including guests) may read. Phone and email are only
+// requested for signed-in users; the database blocks guests from reading them.
+const PUBLIC_COLUMNS = 'id, business_name, approval_status, plan, description, address, city, business_type, cover_photo_url'
+const MEMBER_COLUMNS = `${PUBLIC_COLUMNS}, phone, email`
+
 type Company = {
   id: string
   business_name: string
   approval_status: string
   plan: string
   description: string | null
-  phone: string | null
-  email: string | null
+  phone?: string | null
+  email?: string | null
   address: string | null
   city: string | null
   business_type: string | null
@@ -78,19 +83,21 @@ export default function CompanyStorefront() {
 
   useEffect(() => {
     const load = async () => {
+      const { data: sessionData } = await supabase.auth.getSession()
       const { data: comp } = await supabase
         .from('companies')
-        .select('id, business_name, approval_status, plan, description, phone, email, address, city, business_type, cover_photo_url')
+        .select(sessionData.session ? MEMBER_COLUMNS : PUBLIC_COLUMNS)
         .eq('id', id)
         .maybeSingle()
 
       setCompany(comp as any)
       if (!comp) { setLoading(false); return }
+      const companyId = (comp as any).id as string
 
       const { data: serviceRows } = await supabase
         .from('services')
         .select('id, title, price, photo_url, category, amenities')
-        .eq('company_id', comp.id)
+        .eq('company_id', companyId)
         .eq('status', 'active')
 
       setServices(serviceRows || [])
@@ -99,7 +106,7 @@ export default function CompanyStorefront() {
       const { data: promoRows } = await supabase
         .from('promotions')
         .select('service_id, discount_type, discount_value, start_date, end_date')
-        .eq('company_id', comp.id)
+        .eq('company_id', companyId)
         .eq('active', true)
 
       const promoMap: Record<string, { discount_type: string; discount_value: number }> = {}
@@ -112,7 +119,7 @@ export default function CompanyStorefront() {
       const { count } = await supabase
         .from('bookings')
         .select('id', { count: 'exact', head: true })
-        .eq('company_id', comp.id)
+        .eq('company_id', companyId)
         .eq('checked_in', true)
 
       setGuestsServed(count || 0)
@@ -120,7 +127,7 @@ export default function CompanyStorefront() {
       const { data: reviewRows } = await supabase
         .from('reviews')
         .select('id, rating, comment, service_id, profiles(full_name)')
-        .eq('company_id', comp.id)
+        .eq('company_id', companyId)
         .order('created_at', { ascending: false })
 
       setReviews((reviewRows || []) as any)
@@ -254,10 +261,10 @@ export default function CompanyStorefront() {
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${totalRating.count > 0 ? 3 : 2}, 1fr)`, gap: '8px', marginBottom: '18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${1 + (totalRating.count > 0 ? 1 : 0) + (guestsServed > 0 ? 1 : 0)}, 1fr)`, gap: '8px', marginBottom: '18px' }}>
           <StatBox label="Listings" value={services.length} />
           {totalRating.count > 0 && <StatBox label="Rating" value={totalRating.avg.toFixed(1)} />}
-          <StatBox label="Guests Served" value={guestsServed} />
+          {guestsServed > 0 && <StatBox label="Guests Served" value={guestsServed} />}
         </div>
 
         <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', overflowX: 'auto' }}>
