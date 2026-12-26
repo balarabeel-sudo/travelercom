@@ -28,8 +28,9 @@ type Props = {
 //     onSuccess={() => { setConfirmingPin(false); handleBookNow() }}
 //   />
 //
-// If the user never turned on PIN app-lock in Settings, this calls
-// onSuccess() immediately with no UI shown at all — callers never need to
+// Signed-out visitors are sent to the register page and onSuccess() is never
+// called. If the user never turned on PIN app-lock in Settings, this calls
+// onSuccess() immediately with no UI shown at all, so callers never need to
 // check has_user_pin() themselves.
 function ConfirmPinModal({ open, onSuccess, onCancel, title, subtitle }: Props) {
   const [checking, setChecking] = useState(true)
@@ -47,6 +48,13 @@ function ConfirmPinModal({ open, onSuccess, onCancel, title, subtitle }: Props) 
     setError('')
 
     const check = async () => {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (cancelled) return
+      if (!sessionData.session) {
+        onCancel()
+        window.location.hash = '#/register?type=personal'
+        return
+      }
       const { data } = await supabase.rpc('has_user_pin')
       if (cancelled) return
       if (!data) {
