@@ -1,19 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import { Logo } from './AuthComponents'
 import useIsDesktop from './useIsDesktop'
+import GuestHome from './GuestHome'
 
 function SplashScreen() {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
+  const [isGuest, setIsGuest] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
     // Keep the splash visible for a short moment, and in parallel check whether the user
-    // is still signed in. A saved session goes straight to Home; guests can browse
-    // listings on the Search page and sign in from there.
+    // is still signed in. A saved session goes straight to Home; guests see the guest home.
     const minimumDelay = new Promise((resolve) => setTimeout(resolve, 2500))
     const sessionCheck = supabase.auth
       .getSession()
@@ -22,13 +23,16 @@ function SplashScreen() {
 
     Promise.all([minimumDelay, sessionCheck]).then(([, session]) => {
       if (cancelled) return
-      navigate(session ? '/home' : '/search', { replace: true })
+      if (session) navigate('/home', { replace: true })
+      else setIsGuest(true)
     })
 
     return () => {
       cancelled = true
     }
   }, [navigate])
+
+  if (isGuest) return <GuestHome />
 
   return (
     <div style={{
