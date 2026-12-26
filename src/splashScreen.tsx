@@ -12,8 +12,8 @@ function SplashScreen() {
     let cancelled = false
 
     // Keep the splash visible for a short moment, and in parallel check whether the user
-    // is still signed in. A saved session means they go straight to Home; they only see
-    // the login/sign-up flow if they have no session (new user, or they logged out).
+    // is still signed in. A saved session goes straight to Home; guests can browse
+    // listings on the Search page and sign in from there.
     const minimumDelay = new Promise((resolve) => setTimeout(resolve, 2500))
     const sessionCheck = supabase.auth
       .getSession()
@@ -22,7 +22,7 @@ function SplashScreen() {
 
     Promise.all([minimumDelay, sessionCheck]).then(([, session]) => {
       if (cancelled) return
-      navigate(session ? '/home' : '/account-type', { replace: true })
+      navigate(session ? '/home' : '/search', { replace: true })
     })
 
     return () => {

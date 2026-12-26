@@ -52,8 +52,13 @@ function Search() {
   const [category, setCategory] = useState(params.get('category') || 'all')
   const [results, setResults] = useState<Result[]>([])
   const [loading, setLoading] = useState(true)
+  const [isGuest, setIsGuest] = useState(false)
 
   const city = params.get('city') || ''
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setIsGuest(!data.session))
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -117,10 +122,20 @@ function Search() {
   return (
     <div style={{ minHeight: '100vh', background: COLORS.bg, maxWidth: '480px', margin: '0 auto', paddingBottom: '90px' }}>
       <div style={{ padding: '18px 20px 12px', background: COLORS.card, position: 'sticky', top: 0, zIndex: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div onClick={() => navigate(-1)} style={{ cursor: 'pointer', display: 'flex' }}>
-            <Icon name="arrowLeft" size={20} color={COLORS.text} />
+        {isGuest && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <h1 style={{ fontSize: '19px', fontWeight: 800, color: COLORS.primary, margin: 0 }}>
+              TRAVELER<span style={{ color: COLORS.secondary }}>.COM</span>
+            </h1>
+            <span onClick={() => navigate('/account-type')} style={{ fontSize: '12.5px', fontWeight: 700, color: 'white', background: COLORS.secondary, borderRadius: '8px', padding: '8px 14px', cursor: 'pointer' }}>Sign in</span>
           </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {!isGuest && (
+            <div onClick={() => navigate(-1)} style={{ cursor: 'pointer', display: 'flex' }}>
+              <Icon name="arrowLeft" size={20} color={COLORS.text} />
+            </div>
+          )}
           <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', background: COLORS.bg, border: `1px solid ${COLORS.border}`, borderRadius: '10px', padding: '9px 12px' }}>
             <Icon name="search" size={15} color={COLORS.textMuted} />
             <input
@@ -128,7 +143,7 @@ function Search() {
               onChange={(e) => setCityInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && runSearch()}
               placeholder="Search by city..."
-              style={{ flex: 1, border: 'none', outline: 'none', fontSize: '13px', background: 'transparent', color: COLORS.text }}
+              style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', fontSize: '13px', background: 'transparent', color: COLORS.text }}
             />
           </div>
           <span onClick={runSearch} style={{ fontSize: '12.5px', fontWeight: 700, color: 'white', background: COLORS.primary, borderRadius: '8px', padding: '9px 14px', cursor: 'pointer' }}>Go</span>
