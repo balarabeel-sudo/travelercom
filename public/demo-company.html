@@ -4,48 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TravelerCom Demo: see what your company dashboard looks like</title>
-<meta name="description" content="Demo company homepage on TravelerCom with sample data for hotels, bus, train, flight, tour, event center and vehicle rental businesses.">
+<meta name="description" content="Demo company dashboard on TravelerCom with sample data for hotels, bus, train, flight, tour, event center and vehicle rental businesses.">
 <style>
-body{font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;background:#F8FAFC;color:#1A1A1A;padding-bottom:90px}
-header{background:#fff;padding:18px 20px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
-h1{font-size:19px;margin:0;color:#0EA5E9}h1 span{color:#F97316}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#F8FAFC;color:#0F172A;padding-bottom:150px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.logo{font-size:19px;font-weight:800;color:#F97316}.logo span{color:#0EA5E9}
+.note{background:#FFF7ED;color:#9A3412;font-size:12px;font-weight:700;text-align:center;padding:8px}
+#tabs{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:#fff;position:sticky;top:0;z-index:3;border-bottom:1px solid #E2E8F0}
+#tabs button{border:1px solid #E2E8F0;background:#fff;color:#64748B;border-radius:20px;padding:7px 14px;font-weight:700;white-space:nowrap}
+#tabs button.on{background:#6D28D9;border-color:#6D28D9;color:#fff}
+/* The dashboard is for viewing only: nothing inside it can be tapped. */
+#dash{pointer-events:none;user-select:none;transition:opacity .35s,transform .35s}
+#dash.out{opacity:0;transform:translateX(-30px)}
+aside,.more{display:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:#fff;border-bottom:1px solid #E2E8F0}
+header small{display:block;color:#64748B;font-size:11px}
+.av{width:36px;height:36px;border-radius:50%;background:#F97316;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
 main{padding:16px}
-.note{background:#FFF7ED;color:#9A3412;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700}
-nav{display:flex;gap:8px;overflow-x:auto;margin:14px 0}
-button{border:1px solid #E2E8F0;background:#fff;color:#64748B;border-radius:20px;padding:8px 14px;font-weight:700;white-space:nowrap}
-button.on{background:#0EA5E9;color:#fff;border-color:#0EA5E9}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);font-size:12px;color:#64748B}
-.card b{display:block;font-size:19px;color:#1A1A1A;margin-top:4px}
-a{display:block;text-decoration:none}
-.list{margin-top:10px;display:flex;justify-content:space-between;align-items:center;color:#1A1A1A;font-weight:700}
-.cta{position:fixed;bottom:12px;left:16px;right:16px;max-width:448px;margin:auto;background:#0EA5E9;color:#fff;text-align:center;border-radius:12px;padding:14px;font-weight:800}
+.hero{background:linear-gradient(100deg,#4C1D95,#7C3AED);color:#fff;border-radius:16px;padding:20px}
+.hero b{font-size:17px}.hero p{font-size:12px;color:#DDD6FE;margin-top:4px}
+h2{font-size:17px;margin:22px 0 12px}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.box{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:12px;min-width:0}
+.box i{display:flex;width:36px;height:36px;border-radius:10px;align-items:center;justify-content:center;margin-bottom:8px}
+.box b{display:block;font-size:15px;white-space:nowrap}.box span{font-size:11px;color:#64748B}
+.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.qa .box{display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:600;text-align:center}
+.qa i{background:#F3E8FF;color:#6B21A8}
+.row{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:8px;font-size:13px}
+.thumb{width:56px;height:40px;border-radius:8px;background:linear-gradient(135deg,#F97316,#0EA5E9)}
+.row div:nth-child(2){flex:1}.row small{display:block;color:#64748B}
+.tag{background:#F0FDF4;color:#16A34A;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700}
+footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #E2E8F0;padding:10px 16px;display:flex;gap:10px;justify-content:center;z-index:4}
+footer a{flex:1;max-width:260px;text-align:center;text-decoration:none;border-radius:10px;padding:12px;font-size:13px;font-weight:800;border:1.5px solid #0EA5E9;color:#0EA5E9}
+footer a.p{background:#0EA5E9;color:#fff}
+@media(min-width:900px){
+ #dash{display:grid;grid-template-columns:230px 1fr}
+ aside{display:block;background:#fff;border-right:1px solid #E2E8F0;padding:18px 12px}
+ aside .logo{padding:0 10px 18px}
+ aside p{display:flex;gap:12px;align-items:center;padding:12px;border-radius:10px;font-size:14px;color:#475569}
+ aside p.on{background:#EFF6FF;color:#2563EB;font-weight:700}
+ header .logo{display:none}
+ main{padding:28px;width:100%;max-width:1200px}
+ .hero{padding:28px 32px}.hero b{font-size:24px}.hero p{font-size:15px}
+ h2{font-size:24px}
+ .kpi,.qa{grid-template-columns:repeat(6,1fr);gap:14px}
+ .box b{font-size:19px}
+}
 </style>
 </head>
 <body>
-<header><h1>TRAVELER<span>.COM</span></h1><div>TravelerCom Demo Company</div></header>
-<main>
-<div class="note">Demo: sample data only. These are not real bookings or earnings.</div>
-<nav id="types"></nav>
-<div class="grid">
-<div class="card">Bookings<b>24</b></div>
-<div class="card">Revenue<b>&#8358;480,000</b></div>
-<div class="card">Available balance<b>&#8358;150,000</b></div>
-<div class="card">Rating<b>&#9733; 4.6</b></div>
+<div class="note">Demo: sample data only. Viewing only, nothing here is a real booking or payment.</div>
+<nav id="tabs"></nav>
+<div id="dash">
+ <aside></aside>
+ <div>
+  <header><div><div class="logo">TRAVELER<span>.COM</span></div><small id="co"></small></div><div class="av">T</div></header>
+  <main>
+   <div class="hero"><b id="hi"></b><p>Here's what's happening with your business today.</p></div>
+   <h2>Overview</h2><div class="kpi" id="kpi"></div>
+   <h2>Quick Actions</h2><div class="qa" id="qa"></div>
+   <h2>My Listings</h2><div id="list"></div>
+   <div class="row" style="margin-top:14px"><div></div><div><b>Bookings Received</b><small>View and manage all bookings for your business</small></div></div>
+  </main>
+ </div>
 </div>
-<h3>Sample listings</h3>
-<div id="listings"></div>
-</main>
-<a class="cta" href="/#/account-type">Register your company</a>
+<footer><a href="/">Back to home</a><a class="p" href="/register?type=company">Register your company</a></footer>
 <script>
-var data={Hotel:['Standard Room','Deluxe Room'],Bus:['Kano to Abuja','Lagos to Ibadan'],Train:['Abuja to Kaduna','Lagos to Abeokuta'],Flight:['Lagos to Abuja','Kano to Lagos'],Tour:['City Day Tour','Weekend Tour'],'Event Center':['Main Hall','Garden Space'],'Vehicle Rental':['Sedan','Mini Bus']};
-var nav=document.getElementById('types'),list=document.getElementById('listings');
-function show(type){
-  [].forEach.call(nav.children,function(b){b.className=b.textContent===type?'on':''});
-  list.innerHTML=data[type].map(function(n){return '<div class="card list"><span>'+n+'</span><span>Sample</span></div>'}).join('');
+var P={home:'M3 11l9-8 9 8M5 10v10h14V10',cal:'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',box:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',chart:'M4 4v16h16M9 16v-5M13 16V8M17 16v-7',users:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M17 11a3 3 0 000-6M22 20a6 6 0 00-4-5',horn:'M3 10v4h3l9 5V5l-9 5zM19 9a4 4 0 010 6',star:'M12 3l3 6 6 1-4.5 4.5L18 21l-6-3-6 3 1.5-6.5L3 10l6-1z',wallet:'M3 7h18v13H3zM3 7l13-3v3M16 13h2',up:'M3 17l6-6 4 4 8-8M15 7h6v6',clock:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',check:'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12l3 3 5-6',cam:'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z'};
+function ic(n){return '<svg viewBox="0 0 24 24"><path d="'+P[n]+'"/></svg>'}
+// name, bookings, revenue, pending, completed, listings (all sample figures)
+var D=[
+['Hotel',128,'2,845,000',9,96,[['Deluxe Room','Lagos'],['Executive Studio','Abuja']]],
+['Bus',214,'1,930,000',17,180,[['Kano to Abuja','Kano'],['Lagos to Ibadan','Lagos']]],
+['Train',76,'640,000',5,64,[['Abuja to Kaduna','Abuja'],['Lagos to Abeokuta','Lagos']]],
+['Flight',58,'5,510,000',6,47,[['Lagos to Abuja','Lagos'],['Kano to Lagos','Kano']]],
+['Tour',41,'780,000',4,33,[['City Day Tour','Bauchi'],['Weekend Tour','Jos']]],
+['Event Center',23,'3,200,000',3,18,[['Main Hall','Abuja'],['Garden Space','Kaduna']]],
+['Vehicle Rental',67,'1,450,000',8,52,[['Sedan','Kano'],['Mini Bus','Abuja']]]];
+function $(i){return document.getElementById(i)}
+function tile(icon,value,label,bg,fg){return '<div class="box"><i style="background:'+bg+';color:'+fg+'">'+ic(icon)+'</i><b>'+value+'</b><span>'+label+'</span></div>'}
+document.querySelector('aside').innerHTML='<div class="logo">TRAVELER<span>.COM</span></div>'+[['home','Overview'],['cal','Bookings'],['box','Listings'],['box','Inventory'],['chart','Analytics'],['users','Staff Access'],['horn','Promotions'],['star','Ratings'],['wallet','Wallet']].map(function(m,i){return '<p'+(i?'':' class="on"')+'>'+ic(m[0])+m[1]+'</p>'}).join('');
+$('qa').innerHTML=[['users','Staff Access'],['users','Add Guest'],['chart','Analytics'],['box','Inventory'],['horn','Promotions'],['star','Ratings']].map(function(q){return '<div class="box"><i>'+ic(q[0])+'</i>'+q[1]+'</div>'}).join('');
+var at=0,timer;
+function draw(){
+ var d=D[at],name='TravelerCom Demo '+d[0];
+ $('co').textContent='Company: '+name;$('hi').textContent='Welcome back, '+name;
+ $('kpi').innerHTML=tile('box',d[1],'Total Bookings','#EFF6FF','#2563EB')+tile('up','&#8358;'+d[2],'Revenue','#ECFDF5','#059669')+tile('clock',d[3],'Pending','#FFF7ED','#EA580C')+tile('check',d[4],'Completed','#F5F3FF','#7C3AED')+tile('box',d[5].length,'Active Listings','#FDF2F8','#DB2777')+tile('cam','Verify','Booking','#EFF6FF','#2563EB');
+ $('list').innerHTML=d[5].map(function(l){return '<div class="row"><div class="thumb"></div><div><b>'+l[0]+'</b><small>'+d[0]+' &middot; '+l[1]+'</small></div><span class="tag">Active</span></div>'}).join('');
+ [].forEach.call($('tabs').children,function(b,i){b.className=i===at?'on':''});
+ var on=$('tabs').children[at];$('tabs').scrollTo({left:on.offsetLeft-16,behavior:'smooth'});
 }
-Object.keys(data).forEach(function(t){var b=document.createElement('button');b.textContent=t;b.onclick=function(){show(t)};nav.appendChild(b)});
-show('Hotel');
+// Change category, then restart the 4 second timer.
+function go(i){
+ at=(i+D.length)%D.length;$('dash').className='out';
+ setTimeout(function(){draw();$('dash').className=''},300);
+ clearInterval(timer);timer=setInterval(function(){go(at+1)},4000);
+}
+D.forEach(function(d,i){var b=document.createElement('button');b.textContent=d[0];b.onclick=function(){go(i)};$('tabs').appendChild(b)});
+// Swipe left or right to change category.
+var x=0,y=0;
+addEventListener('touchstart',function(e){x=e.touches[0].clientX;y=e.touches[0].clientY},{passive:true});
+addEventListener('touchend',function(e){
+ if(e.target.closest('#tabs'))return;
+ var dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
+ if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)go(at+(dx<0?1:-1));
+},{passive:true});
+draw();timer=setInterval(function(){go(at+1)},4000);
 </script>
 </body>
 </html>
