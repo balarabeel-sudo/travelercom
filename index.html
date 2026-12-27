@@ -8,6 +8,17 @@
     <meta name="theme-color" content="#0EA5E9" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Traveler.com</title>
+    <!-- Old links used #/page. Send them to the clean address. -->
+    <script>
+      (function () {
+        function fix() {
+          var h = location.hash
+          if (h.indexOf('#/') === 0) location.replace('/' + h.slice(2).replace(/^[\/\\]+/, ''))
+        }
+        fix()
+        addEventListener('hashchange', fix)
+      })()
+    </script>
     <!-- Open the connection to Supabase early so the first data request starts faster -->
     <link rel="preconnect" href="https://cmgxoujhvfwsaaigmdpy.supabase.co" crossorigin />
     <!-- defer: Paystack no longer blocks the first screen from showing (slow networks) -->

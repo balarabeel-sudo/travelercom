@@ -1,8 +1,8 @@
-// TravelerCom app-shell service worker (v2).
+// TravelerCom app-shell service worker (v3).
 // Goal: the app opens instantly and shows the homepage even with no data/internet.
 // Only same-origin files are cached. Supabase/API calls are NOT touched here.
 
-const CACHE_NAME = 'travelercom-shell-v2';
+const CACHE_NAME = 'travelercom-shell-v3';
 
 // Reads index.html, finds every JS/CSS/icon file it uses, and caches them all.
 // This makes the app work offline right after the FIRST visit.
@@ -68,11 +68,15 @@ self.addEventListener('fetch', (event) => {
 
   // Page navigations: try network first, fall back to the cached shell.
   if (request.mode === 'navigate') {
+    // Real .html files (guide, demo) are their own pages, never the app shell.
+    if (url.pathname.endsWith('.html') && url.pathname !== '/index.html') return;
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(indexUrl, copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(indexUrl, copy));
+          }
           return response;
         })
         .catch(() => caches.match(indexUrl))

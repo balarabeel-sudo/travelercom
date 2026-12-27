@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
-import { HashRouter as Router, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import PushNotificationSetup from './PushNotificationSetup'
 import AppLockScreen from './AppLockScreen'
@@ -350,7 +350,7 @@ function AppShell() {
         <Route path="/my-bookings" element={<UserShell><MyBookings /></UserShell>} />
         <Route path="/bookings" element={<UserShell><MyBookings /></UserShell>} />
         <Route path="/staff/create-role" element={<CompanyLayout><CreateRole onBack={() => window.history.back()} /></CompanyLayout>} />
-        <Route path="/staff/manage-roles" element={<CompanyLayout><ManageRoles onBack={() => window.history.back()} onCreateRole={() => window.location.hash = '#/staff/create-role'} /></CompanyLayout>} />
+        <Route path="/staff/manage-roles" element={<CompanyLayout><ManageRoles onBack={() => window.history.back()} onCreateRole={() => window.location.assign('/staff/create-role')} /></CompanyLayout>} />
         <Route path="/staff/permission-matrix" element={<CompanyLayout><PermissionMatrix onBack={() => window.history.back()} /></CompanyLayout>} />
         <Route path="/staff/activity-log" element={<CompanyLayout><ActivityLog onBack={() => window.history.back()} /></CompanyLayout>} />
         <Route path="/staff-dashboard" element={<StaffDashboard />} />
