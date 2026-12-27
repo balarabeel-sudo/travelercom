@@ -5,6 +5,21 @@ import { Logo } from './AuthComponents'
 import useIsDesktop from './useIsDesktop'
 import GuestHome from './GuestHome'
 
+// Wide-screen layout for the guest home. Colors stay the same; phones are not affected.
+const GUEST_DESKTOP_CSS = `
+@media (min-width: 900px) {
+  .guest-wide > div, .guest-wide > div > div:last-child { max-width: 1140px !important; }
+  .guest-wide > div > div:nth-child(2) { aspect-ratio: auto !important; padding: 56px 40px !important; }
+  .guest-wide > div > div:nth-child(2) h2 { font-size: 34px !important; }
+  .guest-wide > div > div:nth-child(2) p { font-size: 17px !important; }
+  .guest-wide > div > div:nth-child(3) > div:nth-child(2) { grid-template-columns: repeat(6, 1fr) !important; }
+  .guest-wide > div > div:nth-child(3) > div:nth-child(4) > div { min-width: 212px !important; }
+  .guest-wide > div > div:nth-child(3) > div:nth-child(n+5) > div:last-child > div { width: 212px !important; }
+  .guest-wide > div > div:nth-child(3) > div:nth-child(4) > div > div:first-child,
+  .guest-wide > div > div:nth-child(3) > div:nth-child(n+5) > div:last-child > div > div:first-child { height: 135px !important; }
+}
+`
+
 function SplashScreen() {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
@@ -32,7 +47,14 @@ function SplashScreen() {
     }
   }, [navigate])
 
-  if (isGuest) return <GuestHome />
+  if (isGuest) {
+    return (
+      <div className="guest-wide">
+        <style>{GUEST_DESKTOP_CSS}</style>
+        <GuestHome />
+      </div>
+    )
+  }
 
   return (
     <div style={{
