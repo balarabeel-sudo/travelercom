@@ -13,9 +13,9 @@ function SplashScreen() {
   useEffect(() => {
     let cancelled = false
 
-    // Keep the splash visible for a short moment, and in parallel check whether the user
+    // Keep the splash visible only briefly, and in parallel check whether the user
     // is still signed in. A saved session goes straight to Home; guests see the guest home.
-    const minimumDelay = new Promise((resolve) => setTimeout(resolve, 2500))
+    const minimumDelay = new Promise((resolve) => setTimeout(resolve, 900))
     const sessionCheck = supabase.auth
       .getSession()
       .then(({ data }) => data.session)
