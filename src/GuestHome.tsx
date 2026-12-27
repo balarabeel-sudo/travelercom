@@ -16,7 +16,8 @@ const SERVICES = [
   { icon: 'map', label: 'Tours & Attractions', path: '/tours' },
   { icon: 'tent', label: 'Event Centers', path: '/event-centers' },
 ]
-const CITIES = ['Lagos', 'Abuja', 'Kaduna', 'Kano', 'Port Harcourt']
+// Shown only until there are real Tour / Event Center listings, as on the personal Home.
+const CITIES: City[] = ['Lagos', 'Abuja', 'Kaduna', 'Kano', 'Port Harcourt'].map((city) => ({ city, photo: null, rating: 0, count: 0 }))
 const SECTIONS = [
   { category: 'hotel', title: 'Recommended Hotels', list: '/hotels', detail: '/hotels', icon: 'hotel' },
   { category: 'bus', title: 'Popular Bus Routes', list: '/bus', detail: '/bus', icon: 'bus' },
@@ -29,7 +30,38 @@ const NAV = [
   { icon: 'user', label: 'Account', path: REGISTER },
 ]
 
+type City = { city: string; photo: string | null; rating: number; count: number }
 type Row = { id: string; title: string; category: string; origin: string | null; destination: string | null; price: number; photo_url: string | null }
+
+// Top cities from the newest tour and event center listings (same rule as Home.tsx).
+async function loadCities(): Promise<City[]> {
+  const { data: svcs } = await supabase
+    .from('services')
+    .select('id, destination, photo_url')
+    .in('category', ['tour', 'event_center'])
+    .eq('status', 'active')
+    .not('destination', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(40)
+  if (!svcs || svcs.length === 0) return []
+
+  const { data: reviews } = await supabase.from('reviews').select('service_id, rating').in('service_id', svcs.map((s) => s.id))
+  const byCity: Record<string, City> = {}
+  for (const s of svcs) {
+    const city = (s.destination || '').trim()
+    if (!city) continue
+    const own = (reviews || []).filter((r) => r.service_id === s.id && r.rating != null)
+    const count = own.length
+    const rating = count ? own.reduce((sum, r) => sum + Number(r.rating), 0) / count : 0
+    const current = byCity[city]
+    if (!current || rating > current.rating || (rating === current.rating && count > current.count)) {
+      byCity[city] = { city, photo: s.photo_url, rating, count }
+    }
+  }
+  return Object.values(byCity)
+    .sort((a, b) => (b.count > 0 ? b.rating : -1) - (a.count > 0 ? a.rating : -1) || b.count - a.count)
+    .slice(0, 5)
+}
 
 const h3 = { fontSize: '16px', fontWeight: 800, color: C.text, margin: '0 0 12px' }
 const pill = { fontSize: '12.5px', fontWeight: 700, borderRadius: '9px', padding: '8px 13px', cursor: 'pointer', border: `1.5px solid ${C.primary}` }
@@ -37,9 +69,11 @@ const pill = { fontSize: '12.5px', fontWeight: 700, borderRadius: '9px', padding
 export default function GuestHome() {
   const navigate = useNavigate()
   const [rows, setRows] = useState<Row[]>([])
+  const [cities, setCities] = useState<City[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    loadCities().then(setCities).catch(() => undefined)
     Promise.all(SECTIONS.map((s) => supabase
       .from('services')
       .select('id, title, category, origin, destination, price, photo_url')
@@ -87,12 +121,17 @@ export default function GuestHome() {
 
         <h3 style={h3}>Featured Destinations</h3>
         <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', marginBottom: '24px', paddingBottom: '4px' }}>
-          {CITIES.map((city) => (
-            <div key={city} onClick={() => navigate(`/search?city=${city}`)} style={{ minWidth: '140px', borderRadius: '16px', overflow: 'hidden', background: C.card, boxShadow: SHADOW, cursor: 'pointer' }}>
-              <div style={{ height: '85px', background: `linear-gradient(135deg, #0369a1, ${C.primary})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Icon name="mapPin" size={32} color="white" />
+          {(cities.length ? cities : CITIES).map((d) => (
+            <div key={d.city} onClick={() => navigate(`/search?city=${d.city}`)} style={{ minWidth: '140px', flexShrink: 0, borderRadius: '16px', overflow: 'hidden', background: C.card, boxShadow: SHADOW, cursor: 'pointer' }}>
+              <div style={{ height: '85px', background: `linear-gradient(135deg, #0369a1, ${C.primary})`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                {d.photo ? <img src={d.photo} alt={d.city} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Icon name="mapPin" size={32} color="white" />}
               </div>
-              <p style={{ fontSize: '13px', fontWeight: 700, color: C.text, margin: 0, padding: '10px' }}>{city}</p>
+              <div style={{ padding: '10px' }}>
+                <p style={{ fontSize: '13px', fontWeight: 700, color: C.text, margin: '0 0 2px' }}>{d.city}</p>
+                <p style={{ fontSize: '11px', fontWeight: 600, color: d.count > 0 ? C.muted : C.primary, margin: 0 }}>
+                  {d.count > 0 ? `★ ${d.rating.toFixed(1)} · ${d.count} reviews` : 'Explore ›'}
+                </p>
+              </div>
             </div>
           ))}
         </div>
