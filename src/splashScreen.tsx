@@ -8,6 +8,11 @@ import GuestHome from './GuestHome'
 // Wide-screen layout for the guest home. Colors stay the same; phones are not affected.
 const GUEST_DESKTOP_CSS = `
 @media (min-width: 900px) {
+  /* 100vh can be taller than the visible screen on phones in desktop mode,
+     which left the bottom of the page unreachable and a large empty gap. */
+  .tc-app-shell { min-height: 0 !important; }
+  .guest-wide > div { min-height: 0 !important; }
+  .guest-wide > section > div { max-width: 1108px !important; }
   .guest-wide > div, .guest-wide > div > div:last-child { max-width: 1140px !important; }
   .guest-wide > div > div:nth-child(2) { aspect-ratio: auto !important; padding: 56px 40px !important; }
   .guest-wide > div > div:nth-child(2) h2 { font-size: 34px !important; }
