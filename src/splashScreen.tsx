@@ -20,6 +20,32 @@ const GUEST_DESKTOP_CSS = `
 }
 `
 
+// Invitation for businesses, shown at the bottom of the guest home.
+function BusinessSection() {
+  const navigate = useNavigate()
+  const button = { display: 'block', textAlign: 'center' as const, borderRadius: '10px', padding: '12px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', textDecoration: 'none' }
+
+  return (
+    <section style={{ background: '#F8FAFC', marginTop: '-80px', padding: '0 16px 100px' }}>
+      <div style={{ maxWidth: '448px', margin: '0 auto', background: 'linear-gradient(135deg, #F97316, #ea580c)', borderRadius: '20px', padding: '22px 20px', color: 'white' }}>
+        <p style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 6px' }}>Own a travel business?</p>
+        <p style={{ fontSize: '13px', lineHeight: 1.5, margin: '0 0 16px', opacity: 0.95 }}>
+          List your hotel, transport, tour, event center or rental vehicles on TravelerCom.
+        </p>
+        <span onClick={() => navigate('/register?type=company')} style={{ ...button, background: 'white', color: '#ea580c', marginBottom: '10px' }}>
+          Register your company
+        </span>
+        <a href="/demo-company.html" style={{ ...button, border: '1.5px solid white', color: 'white' }}>
+          See a demo company page
+        </a>
+        <p onClick={() => navigate('/login')} style={{ fontSize: '12px', textAlign: 'center', margin: '12px 0 0', cursor: 'pointer', textDecoration: 'underline' }}>
+          Already registered? Company sign in
+        </p>
+      </div>
+    </section>
+  )
+}
+
 function SplashScreen() {
   const navigate = useNavigate()
   const isDesktop = useIsDesktop()
@@ -52,6 +78,7 @@ function SplashScreen() {
       <div className="guest-wide">
         <style>{GUEST_DESKTOP_CSS}</style>
         <GuestHome />
+        <BusinessSection />
       </div>
     )
   }
