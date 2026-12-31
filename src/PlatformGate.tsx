@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from './supabaseClient'
 import Icon from './Icons'
 import GuestGate from './GuestGate'
+import NewYear from './NewYear'
 
 // PlatformGate makes the Platform Management switches real.
 // It reads the single row in platform_settings and:
@@ -186,8 +187,11 @@ function PlatformGate({ children }: { children: ReactNode }) {
 // Platform switches apply first, then signed-out visitors get the read-only listing view.
 export default function GatedApp({ children }: { children: ReactNode }) {
   return (
-    <PlatformGate>
-      <GuestGate>{children}</GuestGate>
-    </PlatformGate>
+    <>
+      <NewYear />
+      <PlatformGate>
+        <GuestGate>{children}</GuestGate>
+      </PlatformGate>
+    </>
   )
 }
