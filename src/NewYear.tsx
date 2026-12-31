@@ -45,10 +45,13 @@ function useBannerSlot(pathname: string): HTMLElement | null {
     if (!BANNER_PATHS.includes(pathname)) return
     const holder = document.createElement('div')
     const place = () => {
-      const title = Array.from(document.querySelectorAll('h1, h2, h3, p')).find((n) =>
+      const title = Array.from(document.querySelectorAll('h2')).find((n) =>
         (n.textContent || '').replace(/\s/g, '').toLowerCase().includes('explorenigeriawithconfidence'))
-      const card = title?.parentElement
-      if (card && card.nextSibling !== holder) card.after(holder)
+      let anchor = title?.parentElement
+      // Signed-in Home wraps the title in an extra layer: step out past the whole card section.
+      // The guest home puts the title directly inside the card.
+      if (anchor && !anchor.style.borderRadius) anchor = anchor.parentElement?.parentElement
+      if (anchor && anchor.nextSibling !== holder) anchor.after(holder)
       setSlot(holder.isConnected ? holder : null)
     }
     place()
