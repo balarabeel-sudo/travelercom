@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 
 // New Year 2027 countdown banner and greeting popup.
@@ -35,8 +36,37 @@ function wasSeen(): boolean {
   try { return localStorage.getItem(SEEN_KEY) === '1' } catch { return false }
 }
 
+// Places the banner right after the home page's "Explore Nigeria With Confidence" card.
+// Returns null when that card is not on screen, and the banner then stays at the top.
+function useBannerSlot(pathname: string): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!BANNER_PATHS.includes(pathname)) return
+    const holder = document.createElement('div')
+    const place = () => {
+      const title = Array.from(document.querySelectorAll('h1, h2, h3, p')).find((n) =>
+        (n.textContent || '').replace(/\s/g, '').toLowerCase().includes('explorenigeriawithconfidence'))
+      const card = title?.parentElement
+      if (card && card.nextSibling !== holder) card.after(holder)
+      setSlot(holder.isConnected ? holder : null)
+    }
+    place()
+    // The home page can appear a moment later (splash screen, lazy loading).
+    const timer = setInterval(place, 400)
+    return () => {
+      clearInterval(timer)
+      holder.remove()
+      setSlot(null)
+    }
+  }, [pathname])
+
+  return slot
+}
+
 export default function NewYear() {
   const { pathname } = useLocation()
+  const slot = useBannerSlot(pathname)
   const [now, setNow] = useState(Date.now())
   const [closed, setClosed] = useState(wasSeen)
   const [preview, setPreview] = useState(() => window.location.search.includes('ny=preview'))
@@ -66,6 +96,29 @@ export default function NewYear() {
 
   const sky = 'linear-gradient(160deg, #0F172A 0%, #1E1B4B 60%, #312E81 100%)'
 
+  const banner = (
+    <div style={{ position: 'relative', overflow: 'hidden', background: sky, color: '#fff', textAlign: 'center', padding: '18px 12px', margin: '0 16px 16px', borderRadius: '20px' }}>
+      <Fireworks />
+      <div style={{ position: 'relative' }}>
+        <div style={{ fontSize: '18px', fontWeight: 800, color: '#FDE68A' }}>
+          {arrived ? 'Happy New Year 2027' : 'Countdown to 2027'}
+        </div>
+        {arrived ? (
+          <div style={{ fontSize: '13px', marginTop: '6px' }}>Here's to new journeys with TravelerCom.</div>
+        ) : (
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
+            {units.map((u) => (
+              <div key={u.label} style={{ minWidth: '62px', background: 'rgba(255,255,255,0.12)', borderRadius: '10px', padding: '8px 4px' }}>
+                <div style={{ fontSize: '22px', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{String(u.value).padStart(2, '0')}</div>
+                <div style={{ fontSize: '10px', opacity: 0.8 }}>{u.label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
   return (
     <>
       <style>{`
@@ -74,28 +127,7 @@ export default function NewYear() {
         @media (prefers-reduced-motion: reduce) { .tc-ny-spark { animation: none; opacity: 0.6; transform: translateY(-22px); } }
       `}</style>
 
-      {BANNER_PATHS.includes(pathname) && (
-        <div style={{ position: 'relative', overflow: 'hidden', background: sky, color: '#fff', textAlign: 'center', padding: '18px 12px', margin: '10px 12px', borderRadius: '16px' }}>
-          <Fireworks />
-          <div style={{ position: 'relative' }}>
-            <div style={{ fontSize: '18px', fontWeight: 800, color: '#FDE68A' }}>
-              {arrived ? 'Happy New Year 2027' : 'Countdown to 2027'}
-            </div>
-            {arrived ? (
-              <div style={{ fontSize: '13px', marginTop: '6px' }}>Here's to new journeys with TravelerCom.</div>
-            ) : (
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
-                {units.map((u) => (
-                  <div key={u.label} style={{ minWidth: '62px', background: 'rgba(255,255,255,0.12)', borderRadius: '10px', padding: '8px 4px' }}>
-                    <div style={{ fontSize: '22px', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{String(u.value).padStart(2, '0')}</div>
-                    <div style={{ fontSize: '10px', opacity: 0.8 }}>{u.label}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {BANNER_PATHS.includes(pathname) && (slot ? createPortal(banner, slot) : <div style={{ paddingTop: '10px' }}>{banner}</div>)}
 
       {(preview || (arrived && !closed)) && (
         <div role="dialog" aria-modal="true" aria-label="Happy New Year 2027" style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(2,6,23,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '22px' }}>
