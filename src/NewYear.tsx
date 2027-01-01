@@ -4,30 +4,31 @@ import { useLocation } from 'react-router-dom'
 
 // New Year 2027 countdown banner and greeting popup.
 // Midnight is Nigeria time (UTC+1). Everything disappears by itself after 7 January.
-// Add ?ny=preview to any address to preview the popup before midnight.
+// Add ?ny=preview to any address to preview the popup.
 const NEW_YEAR = Date.parse('2027-01-01T00:00:00+01:00')
 const ENDS = Date.parse('2027-01-08T00:00:00+01:00')
 const SEEN_KEY = 'tc-newyear-2027-seen'
 const BANNER_PATHS = ['/', '/home']
 
-const BURSTS = [
-  { x: 14, y: 30, color: '#FBBF24', delay: 0 },
-  { x: 86, y: 24, color: '#38BDF8', delay: 0.7 },
-  { x: 74, y: 76, color: '#F472B6', delay: 1.3 },
-]
+const LOGO = '/icons/icon-192.png'
+const SKY = 'linear-gradient(140deg, #1E0B45 0%, #3B1578 55%, #5B21B6 100%)'
+const GOLD = '#F6C453'
 
-function Fireworks() {
+// A flight route rising across the card: the one decorative element.
+function Route() {
   return (
-    <div aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-      {BURSTS.map((b) => (
-        <span key={b.x} style={{ position: 'absolute', left: `${b.x}%`, top: `${b.y}%` }}>
-          {Array.from({ length: 12 }, (_, i) => (
-            <span key={i} style={{ position: 'absolute', transform: `rotate(${i * 30}deg)` }}>
-              <span className="tc-ny-spark" style={{ background: b.color, animationDelay: `${b.delay}s` }} />
-            </span>
-          ))}
-        </span>
-      ))}
+    <svg aria-hidden="true" viewBox="0 0 360 140" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+      <path d="M-10 132 C 90 128, 210 100, 338 22" fill="none" stroke={GOLD} strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="3 7" strokeLinecap="round" />
+      <circle cx="338" cy="22" r="4" fill={GOLD} />
+      <circle cx="338" cy="22" r="10" fill="none" stroke={GOLD} strokeOpacity="0.35" />
+    </svg>
+  )
+}
+
+function Brand({ size }: { size: number }) {
+  return (
+    <div style={{ width: size, height: size, flexShrink: 0, background: '#fff', borderRadius: size * 0.28, padding: 4, boxShadow: '0 8px 22px rgba(0,0,0,0.28)' }}>
+      <img src={LOGO} alt="TravelerCom" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', borderRadius: size * 0.22 }} />
     </div>
   )
 }
@@ -97,52 +98,52 @@ export default function NewYear() {
     try { localStorage.setItem(SEEN_KEY, '1') } catch { /* ignore */ }
   }
 
-  const sky = 'linear-gradient(160deg, #0F172A 0%, #1E1B4B 60%, #312E81 100%)'
-
   const banner = (
-    <div style={{ position: 'relative', overflow: 'hidden', background: sky, color: '#fff', textAlign: 'center', padding: '18px 12px', margin: '0 16px 16px', borderRadius: '20px' }}>
-      <Fireworks />
-      <div style={{ position: 'relative' }}>
-        <div style={{ fontSize: '18px', fontWeight: 800, color: '#FDE68A' }}>
-          {arrived ? 'Happy New Year 2027' : 'Countdown to 2027'}
-        </div>
-        {arrived ? (
-          <div style={{ fontSize: '13px', marginTop: '6px' }}>Here's to new journeys with TravelerCom.</div>
-        ) : (
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '10px' }}>
-            {units.map((u) => (
-              <div key={u.label} style={{ minWidth: '62px', background: 'rgba(255,255,255,0.12)', borderRadius: '10px', padding: '8px 4px' }}>
-                <div style={{ fontSize: '22px', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{String(u.value).padStart(2, '0')}</div>
-                <div style={{ fontSize: '10px', opacity: 0.8 }}>{u.label}</div>
-              </div>
-            ))}
+    <div style={{ position: 'relative', overflow: 'hidden', background: SKY, color: '#fff', padding: '20px 18px', margin: '0 16px 16px', borderRadius: 20 }}>
+      <Route />
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14 }}>
+        <Brand size={56} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.25 }}>
+            {arrived ? <>Happy New Year <span style={{ color: GOLD }}>2027</span></> : 'Countdown to 2027'}
           </div>
-        )}
+          {arrived ? (
+            <div style={{ fontSize: 13, lineHeight: 1.5, marginTop: 4, color: '#DDD6FE' }}>New journeys start with TravelerCom.</div>
+          ) : (
+            <div style={{ display: 'flex', gap: 12, marginTop: 8, fontVariantNumeric: 'tabular-nums' }}>
+              {units.map((u) => (
+                <div key={u.label}>
+                  <div style={{ fontSize: 20, fontWeight: 800 }}>{String(u.value).padStart(2, '0')}</div>
+                  <div style={{ fontSize: 10, color: '#DDD6FE' }}>{u.label}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
 
   return (
     <>
-      <style>{`
-        .tc-ny-spark { display: block; width: 3px; height: 9px; border-radius: 3px; opacity: 0; animation: tc-ny-burst 2.2s ease-out infinite; }
-        @keyframes tc-ny-burst { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-38px); opacity: 0; } }
-        @media (prefers-reduced-motion: reduce) { .tc-ny-spark { animation: none; opacity: 0.6; transform: translateY(-22px); } }
-      `}</style>
-
-      {BANNER_PATHS.includes(pathname) && (slot ? createPortal(banner, slot) : <div style={{ paddingTop: '10px' }}>{banner}</div>)}
+      {BANNER_PATHS.includes(pathname) && (slot ? createPortal(banner, slot) : <div style={{ paddingTop: 10 }}>{banner}</div>)}
 
       {(preview || (arrived && !closed)) && (
-        <div role="dialog" aria-modal="true" aria-label="Happy New Year 2027" style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(2,6,23,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '22px' }}>
-          <div style={{ position: 'relative', overflow: 'hidden', width: '100%', maxWidth: '360px', background: sky, color: '#fff', textAlign: 'center', borderRadius: '24px', border: '1px solid rgba(253,230,138,0.45)', padding: '56px 22px 24px' }}>
-            <Fireworks />
-            <div style={{ position: 'relative' }}>
-              <div style={{ fontSize: '17px', fontWeight: 700 }}>Happy New Year</div>
-              <div style={{ fontSize: '82px', fontWeight: 900, lineHeight: 1.1, color: '#FBBF24' }}>2027</div>
-              <p style={{ fontSize: '14px', lineHeight: 1.6, margin: '12px 0 24px' }}>
-                Thank you for being part of TravelerCom. May your new year be full of safe trips and good arrivals.
+        <div role="dialog" aria-modal="true" aria-label="Happy New Year 2027" style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(15,6,35,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 22 }}>
+          <div style={{ width: '100%', maxWidth: 360, maxHeight: '100%', overflowY: 'auto', background: '#fff', textAlign: 'center', borderRadius: 24, boxShadow: '0 24px 60px rgba(0,0,0,0.45)' }}>
+            <div style={{ position: 'relative', overflow: 'hidden', background: SKY, color: '#fff', padding: '30px 20px 26px' }}>
+              <Route />
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <Brand size={76} />
+                <div style={{ fontSize: 17, fontWeight: 600, marginTop: 18 }}>Happy New Year</div>
+                <div style={{ fontSize: 76, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2, color: GOLD }}>2027</div>
+              </div>
+            </div>
+            <div style={{ padding: '20px 22px 22px' }}>
+              <p style={{ fontSize: 14, lineHeight: 1.65, color: '#475569', margin: '0 0 18px' }}>
+                Thank you for being part of TravelerCom. We wish you a year of safe trips and good arrivals.
               </p>
-              <button onClick={close} style={{ width: '100%', border: 'none', borderRadius: '12px', padding: '14px', background: '#FBBF24', color: '#0F172A', fontSize: '14px', fontWeight: 800, cursor: 'pointer' }}>
+              <button onClick={close} style={{ width: '100%', border: 'none', borderRadius: 12, padding: 14, background: '#4C1D95', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
                 Start exploring
               </button>
             </div>
